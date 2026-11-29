@@ -85,6 +85,67 @@ No regex or keyword lists are used, so synonyms and paraphrases are handled by t
 ### Beam search and execution reranking
 T5 generates 4 candidates from a 6-beam search. Each is executed on SQLite. The first one that runs and returns rows wins. If none returns rows, the first one that runs is used.
 
+#### What is a beam?
+T5 writes SQL one token (word piece) at a time. At each step it gives a probability to every possible next token. There are two simple ways to pick:
+
+- **Greedy decoding:** always take the single most likely token. It is fast, but one early wrong choice can't be undone. A token that looks best now may lead to a bad query later.
+- **Beam search:** keep several partial queries alive at once. Each partial query is a **beam** (a "hypothesis"). At every step, each beam is extended with its best next tokens. All the extended versions are scored, and only the best ones survive.
+
+A beam's score is the sum of the log-probabilities of its tokens, so it measures how likely the whole sequence is, not just the last token.
+
+#### What does `num_beams=6` mean?
+It is the **beam width**: at every step the model keeps the 6 best partial queries and drops the rest. A larger width explores more alternatives and is slower and uses more memory. `num_beams=1` is greedy decoding.
+
+#### Example
+Question: *"How many employees are in each department?"*
+
+Simplified, with 3 beams to keep it short:
+
+```
+Step 1   candidates after the first token
+         SELECT                        0.90   <- kept
+         WITH                          0.05   <- dropped (low score)
+
+Step 2   extend each beam, keep the best 3 overall
+         SELECT department             0.40   <- kept
+         SELECT COUNT                  0.35   <- kept
+         SELECT *                      0.15   <- kept
+         SELECT name                   0.05   <- dropped
+
+Step 3...  continue until every beam produces the end token (</s>)
+         SELECT department, COUNT(*) FROM employees GROUP BY department
+         SELECT COUNT(*) FROM employees
+         SELECT department FROM employees
+```
+
+Greedy decoding would follow only one path. If it took `SELECT COUNT` at step 2 it would never reach the version with `GROUP BY department`. Beam search keeps both paths until the end and ranks them by total score.
+
+#### How are 4 candidates produced from 6 beams?
+Two settings are involved:
+
+| Setting | Value | Meaning |
+|---|---|---|
+| `num_beams` | 6 | The search keeps 6 partial queries at every step. |
+| `num_return_sequences` | 4 | When the search ends, return the 4 best finished queries out of the 6. |
+
+So the search is 6 wide, and we return the top 4 by model score, best first. The last 2 are discarded, and the model's own ranking is only a starting point.
+
+#### Why not just take the best one?
+The model's top-scoring query can be invalid or wrong, for example a misspelled column. Among the 4 candidates, another one is often correct. So we **rerank by execution**:
+
+```
+Candidate 1 (score best)  SELECT dept, COUNT(*) FROM employees GROUP BY dept
+                          -> error: no such column "dept"          x
+Candidate 2               SELECT department, COUNT(*) FROM employees GROUP BY department
+                          -> returns rows                           OK  <- chosen
+Candidate 3               SELECT COUNT(*) FROM employees
+                          -> returns 1 row                          OK
+Candidate 4               SELECT department FROM employees
+                          -> returns rows                           OK
+```
+
+The first candidate that runs and returns rows is used. This is why C5 (beam + rerank) has fewer invalid queries than C4 (20 vs 29) and a higher accuracy (49.2% vs 46.9%). The cost is speed: beam search with 6 beams is slower than greedy decoding, because the model tracks 6 sequences at each step.
+
 ## Results
 
 Numbers are on the 179 scored Gretel rows. The stress test adds 30 distractor tables to each database.
