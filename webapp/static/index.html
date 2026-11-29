@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Text-to-SQL Explainer</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">Text-to-SQL <span>Explainer</span></div>
+  <nav>
+    <a href="#s-input">Input</a><a href="#s-link">1 Linking</a><a href="#s-prompt">2 Prompt</a>
+    <a href="#s-tokens">3 Tokens</a><a href="#s-attn">4 Attention</a><a href="#s-decode">5 Decoding</a><a href="#s-rerank">6 Rerank</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero">
+  <h1>From a question to a SQL query</h1>
+  <p>A fine-tuned <b>T5-small</b> model (<a href="https://huggingface.co/ed4mee/Text-to-SQL-t5small" target="_blank">ed4mee/Text-to-SQL-t5small</a>)
+  plus a small embedding model that picks the right tables. Ask a question and follow every step.</p>
+</section>
+
+<section id="s-input" class="card">
+  <h2>Try it</h2>
+  <div class="grid2">
+    <div>
+      <label>Demo schema <small>(editable SQLite: CREATE TABLE + INSERT)</small></label>
+      <textarea id="schema" spellcheck="false" rows="12"></textarea>
+    </div>
+    <div>
+      <label>Your question</label>
+      <input id="question" type="text" placeholder="Ask something about the schema...">
+      <div id="examples" class="chips"></div>
+      <button id="go">Generate SQL</button>
+      <div id="error" class="error"></div>
+      <label>Generated query</label>
+      <pre id="sql" class="sql">-- the SQL will appear here</pre>
+      <div id="result"></div>
+    </div>
+  </div>
+</section>
+
+<div id="story" class="hidden">
+  <section id="s-link" class="card">
+    <span class="step">Step 1</span><h2>Schema linking (embeddings)</h2>
+    <p>T5 can only read <b>512 tokens</b>, so we cannot give it a huge database. A small embedding model
+    (<code>all-MiniLM-L6-v2</code>) turns the question and each table description into vectors. Tables whose vector points in the
+    same direction as the question get a high <b>cosine similarity</b>. We always keep the best table and add another one only if
+    its score is at least <b id="ratio"></b>&times; the best and above <b id="minscore"></b>.</p>
+    <div id="linking"></div>
+  </section>
+
+  <section id="s-prompt" class="card">
+    <span class="step">Step 2</span><h2>The prompt format</h2>
+    <p>The model was fine-tuned on one text format. We rebuild it with only the kept tables. Hover a colour to see its role.</p>
+    <pre id="prompt" class="prompt"></pre>
+    <div class="legend">
+      <span class="tag t-task">task prefix</span><span class="tag t-schema">schema (CREATE TABLE)</span><span class="tag t-q">question</span>
+    </div>
+  </section>
+
+  <section id="s-tokens" class="card">
+    <span class="step">Step 3</span><h2>Tokenization and the 512-token window</h2>
+    <p>The text is cut into sub-word <b>tokens</b> (SentencePiece), each mapped to an id. The encoder reads them all at once.</p>
+    <div class="meter"><div id="meterbar"></div></div>
+    <div id="meterlabel" class="muted"></div>
+    <div id="tokens" class="tokens"></div>
+  </section>
+
+  <section id="s-attn" class="card">
+    <span class="step">Step 4</span><h2>Encoder &rarr; decoder attention</h2>
+    <p>The encoder (6 layers) builds a meaning vector for each input token. The decoder (6 layers) then writes the SQL one token at a time and,
+    for each new token, <b>looks back at the input</b> through cross-attention. <b>Hover an output token</b> to see which input tokens it focused on
+    (darker = more attention).</p>
+    <div class="toggle"><button class="mini on" data-mode="attn_last">Last layer</button><button class="mini" data-mode="attn_all">Average of all layers</button></div>
+    <div class="label">Output tokens (SQL)</div>
+    <div id="outtokens" class="tokens out"></div>
+    <div class="label">Input tokens (prompt)</div>
+    <div id="intokens" class="tokens"></div>
+    <div class="label">Full attention map <small>(rows = output tokens, columns = input tokens)</small></div>
+    <canvas id="heat" height="220"></canvas>
+  </section>
+
+  <section id="s-decode" class="card">
+    <span class="step">Step 5</span><h2>Decoding: choosing each next token</h2>
+    <p>At every position the decoder outputs a probability for each of the 32,128 vocabulary tokens. Below are the top 5 for the token you select.
+    Beam search keeps several partial queries alive (6 beams) instead of always taking the top token.</p>
+    <div id="decchips" class="tokens out"></div>
+    <div id="probs"></div>
+  </section>
+
+  <section id="s-rerank" class="card">
+    <span class="step">Step 6</span><h2>Execution reranking</h2>
+    <p>Beam search returns 4 candidates. We <b>run each on the database</b>. The first one that runs and returns rows wins.</p>
+    <div id="cands"></div>
+  </section>
+</div>
+</main>
+<footer>T5-small fine-tuned for text-to-SQL &middot; dense schema linking + beam search + execution reranking (C5)</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>
