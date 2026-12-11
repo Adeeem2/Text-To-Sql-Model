@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dans T5 : comment le modèle écrit le SQL</title>
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1f2433;--muted:#6b7280;--accent:#6c5ce7;--blue:#2e86de;--green:#10ac84;--orange:#ee9d1c;--red:#e55039;--line:#e5e7ef}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:Inter,system-ui,Segoe UI,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+.top{position:sticky;top:0;z-index:10;display:flex;justify-content:space-between;align-items:center;padding:10px 24px;background:#fffc;backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.brand{font-weight:700}.brand span{color:var(--accent)}
+.top a{margin-left:14px;color:var(--muted);text-decoration:none;font-size:14px}.top a:hover{color:var(--accent)}
+main{max-width:1060px;margin:0 auto;padding:0 20px 60px}
+.hero{text-align:center;padding:40px 10px 10px}
+.hero h1{font-size:34px;margin:0 0 8px;color:var(--accent)}
+.hero p{color:var(--muted);max-width:720px;margin:auto}
+.note{background:#fff8e6;border:1px solid #f6dfa6;color:#7a5600;border-radius:10px;padding:8px 14px;font-size:13px;max-width:720px;margin:14px auto 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px;margin:22px 0;box-shadow:0 2px 10px #0000000a}
+.card h2{margin:4px 0 8px;font-size:21px}
+.step{display:inline-block;background:var(--accent);color:#fff;font-size:12px;padding:2px 10px;border-radius:99px}
+.ref{display:inline-block;background:#eef0ff;color:var(--accent);font-size:12px;padding:2px 10px;border-radius:99px;margin-left:6px}
+.muted{color:var(--muted)}
+.lbl{font-weight:600;font-size:13px;margin:14px 0 6px}
+.flow{display:flex;align-items:stretch;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:6px}
+.grp{border:1.5px dashed #c9ccdb;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:6px;min-width:170px}
+.grp b{font-size:13px}.grp .x6{font-size:12px;color:var(--muted)}
+.blk{border:1px solid var(--line);background:#fafbff;border-radius:8px;padding:8px 12px;font-size:13px;cursor:pointer;text-align:center;transition:all .15s}
+.blk:hover{border-color:var(--accent)}
+.blk.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.blk.enc{border-left:4px solid var(--green)}.blk.dec{border-left:4px solid var(--accent)}.blk.io{border-left:4px solid #c9ccdb}
+.arrow{align-self:center;color:var(--muted);font-size:20px}
+.toks{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.tk{font:13px ui-monospace,Consolas,monospace;padding:4px 10px;border-radius:6px;background:#eef0ff;border:1.5px solid transparent;cursor:pointer}
+.tk:hover{border-color:var(--accent)}.tk.sel{background:var(--accent);color:#fff}
+.tk.dec{background:#e9e6ff}.tk.enc{background:#e1f8ee}
+.tk.sel,.tk.dec.sel{background:var(--accent);color:#fff}
+.vec{display:inline-flex;gap:2px;vertical-align:middle}
+.vec span{display:inline-block;min-width:40px;text-align:center;font:12px ui-monospace,Consolas,monospace;padding:3px 4px;border-radius:4px}
+.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0;font-size:14px}
+.row .nm{min-width:110px;font:13px ui-monospace,Consolas,monospace}
+table.m{border-collapse:collapse;font:12px ui-monospace,Consolas,monospace}
+table.m td,table.m th{padding:3px 6px;text-align:center;border:1px solid #eef0f6}
+table.m th{font-weight:600;color:var(--muted);background:#fafbff}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:22px}
+.grid2>*{min-width:0}
+@media(max-width:820px){.grid2{grid-template-columns:1fr}.top a{display:none}}
+.bars .b{display:grid;grid-template-columns:minmax(70px,120px) 1fr 52px;gap:8px;align-items:center;margin:4px 0;font:13px ui-monospace,Consolas,monospace}
+.bg{background:#eceef6;height:16px;border-radius:5px;overflow:hidden}
+.fg{height:100%;background:var(--accent);border-radius:5px;transition:width .35s}
+.fg.g{background:var(--green)}.fg.o{background:var(--orange)}.fg.gr{background:#c9ccdb}
+.heat{display:grid;gap:2px;font:11px ui-monospace,Consolas,monospace;overflow-x:auto}
+.heat div{padding:4px 2px;text-align:center;border-radius:3px;min-width:44px}
+.heat .h{color:var(--muted);background:none}
+.heat .rl{text-align:right;padding-right:6px;cursor:pointer}
+.heat .rl.sel{color:var(--accent);font-weight:700}
+.heat .mask{background:repeating-linear-gradient(45deg,#f1f1f5,#f1f1f5 4px,#e4e4ec 4px,#e4e4ec 8px);color:#9a9aae}
+.btn{border:1px solid var(--line);background:#fff;padding:5px 14px;border-radius:7px;cursor:pointer;font-size:13px;margin-right:6px}
+.btn.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.neur{display:flex;gap:3px;align-items:flex-end;height:90px;border-bottom:1px solid var(--line);padding:0 2px;margin-top:6px}
+.neur div{flex:1;min-width:12px;border-radius:3px 3px 0 0;transition:height .35s,background .35s}
+.neur.neg{align-items:flex-start;border-bottom:0;border-top:1px solid var(--line);height:60px;margin-top:0}
+.neur.neg div{border-radius:0 0 3px 3px}
+.big{font-size:15px;background:#f3f1ff;border-radius:10px;padding:10px 14px;margin-top:12px}
+input[type=range]{width:220px;vertical-align:middle}
+.tree{font:13px ui-monospace,Consolas,monospace}
+.tree .path{display:grid;grid-template-columns:repeat(3,minmax(90px,auto)) 1fr;gap:6px;align-items:center;margin:4px 0;padding:4px 8px;border-radius:8px}
+.tree .path.keep{background:#f3f1ff}.tree .path.best{background:#e1f8ee;font-weight:700}.tree .path.drop{opacity:.45}
+footer{text-align:center;color:var(--muted);font-size:13px;padding:30px}
+code{background:#eef0ff;padding:1px 5px;border-radius:4px;font-size:13px}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand">Dans <span>T5</span></div>
+  <nav>
+    <a href="/">&larr; Démo</a><a href="#s-emb">Embeddings</a><a href="#s-sa">Self-attention</a><a href="#s-ff">Feed-forward</a>
+    <a href="#s-mask">Masquée</a><a href="#s-cross">Cross-attention</a><a href="#s-prob">Probabilités</a>
+  </nav>
+</header>
+
+<main>
+<section class="hero">
+  <h1>Comment T5 écrit le SQL</h1>
+  <p>On suit la question <b>« What is the average salary in each department? »</b> à travers l’encodeur, puis le décodeur, jusqu’au choix du mot suivant.</p>
+  <div class="note">Valeurs simplifiées pour suivre les calculs : des vecteurs de <b>4 nombres</b> au lieu de 512, et 1 tête d’attention au lieu de 8. Les calculs, eux, sont les vrais. Les vraies attentions du modèle sont dans l’étape 4 de la démo.</div>
+</section>
+
+<section class="card">
+  <h2>Vue d’ensemble</h2>
+  <p class="muted">Clique sur un bloc pour aller à son explication. <span class="ref">NLP ch. 6, s. 53</span></p>
+  <div class="flow" id="flow">
+    <div class="blk io" data-go="s-emb">Prompt<br><small>tokens + embeddings</small></div>
+    <div class="arrow">&rarr;</div>
+    <div class="grp"><b>Encodeur</b><span class="x6">lit le prompt · 6 couches</span>
+      <div class="blk enc" data-go="s-sa">Self-attention</div>
+      <div class="blk enc" data-go="s-ff">Add &amp; Norm + Feed-forward</div>
+    </div>
+    <div class="arrow">&rarr;</div>
+    <div class="grp"><b>Décodeur</b><span class="x6">écrit le SQL · 6 couches</span>
+      <div class="blk dec" data-go="s-mask">Self-attention masquée</div>
+      <div class="blk dec" data-go="s-cross">Cross-attention<br><small>regarde l’encodeur</small></div>
+      <div class="blk dec" data-go="s-ff">Feed-forward</div>
+    </div>
+    <div class="arrow">&rarr;</div>
+    <div class="blk io" data-go="s-prob">Probabilités<br><small>softmax &rarr; token</small></div>
+  </div>
+</section>
+
+<section id="s-emb" class="card">
+  <span class="step">1</span><span class="ref">NLP ch. 2, s. 19</span><span class="ref">IA GEN ch. 2, s. 10-12</span><span class="ref">NLP ch. 4, s. 38</span>
+  <h2>Tokens et embeddings</h2>
+  <p>Le texte est coupé en <b>tokens</b>, et chaque token devient un <b>vecteur</b> (son embedding). Ici, chaque nombre a un sens simple pour qu’on puisse lire les vecteurs. Dans T5, on ajoute aussi l’information de <b>position</b>, sinon l’ordre des mots serait perdu.</p>
+  <table class="m" id="embTable"></table>
+</section>
+
+<section id="s-sa" class="card">
+  <span class="step">2</span><span class="ref">NLP ch. 4, s. 27-34</span>
+  <h2>Encodeur : self-attention</h2>
+  <p>Chaque mot regarde tous les mots de la phrase. <b>Clique sur un mot</b> : il devient la <b>Query</b>, et on compare sa Query à la <b>Key</b> de chaque mot.</p>
+  <div class="toks" id="saToks"></div>
+  <div class="grid2">
+    <div>
+      <div class="lbl">a. Calculer Q, K, V (embedding × matrice)</div>
+      <div id="saQKV"></div>
+      <div class="lbl">b. Score = Q · K, divisé par √4 = 2, puis softmax</div>
+      <div id="saScores"></div>
+    </div>
+    <div>
+      <div class="lbl">c. Pourcentage d’attention (somme = 100 %)</div>
+      <div class="bars" id="saBars"></div>
+      <div class="lbl">d. Nouveau vecteur = somme des V × pourcentage</div>
+      <div id="saOut"></div>
+      <div class="lbl">Matrice d’attention complète <small class="muted">(ligne = mot qui regarde, clique une ligne)</small></div>
+      <div class="heat" id="saHeat"></div>
+    </div>
+  </div>
+  <div class="big" id="saSay"></div>
+  <p class="muted" style="font-size:13px">Formule du cours (s. 34) : Attention(Q, K, V) = softmax(QKᵀ / √d<sub>k</sub>) · V. Dans T5-small, ce calcul est fait par <b>8 têtes</b> en parallèle (s. 35).</p>
+</section>
+
+<section id="s-ff" class="card">
+  <span class="step">3</span><span class="ref">NLP ch. 4, s. 40</span><span class="ref">IA GEN ch. 2, s. 20-21</span>
+  <h2>Add &amp; Norm, puis feed-forward</h2>
+  <p>On reprend le mot choisi à l’étape 2 : <b id="ffWord"></b>. Le feed-forward est un petit réseau : <b>W1 → ReLU → W2</b>. Il traite <b>chaque mot seul</b>.</p>
+  <div class="row"><span class="nm">1. Add</span><span>embedding + sortie de l’attention =</span><span id="ffAdd"></span></div>
+  <div class="row"><span class="nm">2. Norm</span><span>on remet à la bonne échelle =</span><span id="ffNorm"></span></div>
+  <div class="lbl">3. × W1 : on agrandit, 4 &rarr; 16 neurones <small class="muted">(dans T5-small : 512 &rarr; 2048)</small></div>
+  <div><button class="btn" id="reluBtn">Appliquer le ReLU (négatifs &rarr; 0)</button><span id="reluTxt" class="muted" style="font-size:13px"></span></div>
+  <div class="neur" id="neurPos"></div><div class="neur neg" id="neurNeg"></div>
+  <div class="row"><span class="nm">4. × W2</span><span>on revient à 4 nombres <small class="muted">(2048 &rarr; 512)</small> =</span><span id="ffOut"></span></div>
+  <div class="row"><span class="nm">5. Add</span><span>sortie du bloc =</span><span id="ffFinal"></span></div>
+  <div class="big">Ensuite, le bloc recommence : <b>↻ 6 couches</b> dans l’encodeur. W1 et W2 sont des matrices apprises pendant l’entraînement (dans le code : <code>wi</code> et <code>wo</code>).</div>
+</section>
+
+<section id="s-mask" class="card">
+  <span class="step">4</span><span class="ref">NLP ch. 4, s. 41 et 44</span>
+  <h2>Décodeur : self-attention masquée</h2>
+  <p>Le décodeur relit le SQL déjà écrit. Le <b>masque</b> l’empêche de voir les tokens suivants : ils reçoivent −∞ avant le softmax, donc 0 %. T5 commence toujours par <code>&lt;pad&gt;</code>.</p>
+  <div><button class="btn on" id="maskOn">Masque activé</button><button class="btn" id="maskOff">Masque désactivé (il triche)</button></div>
+  <div class="grid2" style="margin-top:10px">
+    <div><div class="lbl">Matrice (clique une ligne)</div><div class="heat" id="mHeat"></div></div>
+    <div><div class="lbl" id="mTitle"></div><div class="bars" id="mBars"></div><div class="big" id="mSay"></div></div>
+  </div>
+</section>
+
+<section id="s-cross" class="card">
+  <span class="step">5</span><span class="ref">NLP ch. 4, s. 46</span><span class="ref">NLP ch. 6, s. 52-53</span>
+  <h2>Décodeur : cross-attention</h2>
+  <p>Pour écrire chaque token, le décodeur consulte le prompt lu par l’encodeur. <b>Q</b> vient du décodeur, <b>K et V</b> viennent de l’encodeur. <b>Clique sur un token SQL</b> pour voir où il regarde.</p>
+  <div class="lbl">SQL écrit par le décodeur</div>
+  <div class="toks" id="cOut"></div>
+  <div class="lbl">Prompt lu par l’encodeur (plus foncé = plus d’attention)</div>
+  <div class="toks" id="cIn"></div>
+  <div class="big" id="cSay"></div>
+  <p class="muted" style="font-size:13px">Poids illustratifs. Pour la vraie carte d’attention de votre modèle, lance une question dans la démo (étape 4).</p>
+</section>
+
+<section id="s-prob" class="card">
+  <span class="step">6</span><span class="ref">IA GEN ch. 3, s. 31-36</span><span class="ref">NLP ch. 6, s. 57-58</span>
+  <h2>Probabilités et choix du token</h2>
+  <p>Le décodeur a écrit <code>SELECT department, AVG(</code>. Il donne un score (logit) à chaque token, puis le <b>softmax</b> en fait des probabilités. La <b>température</b> rend la distribution plus pointue ou plus plate.</p>
+  <div class="row">Température : <input type="range" id="temp" min="0.2" max="2" step="0.1" value="1"> <b id="tempV"></b></div>
+  <div class="bars" id="pBars"></div>
+  <div class="lbl" style="margin-top:22px">Greedy ou beam search ? <small class="muted">(exemple du cours, NLP ch. 6, s. 58)</small></div>
+  <div><button class="btn on" id="bGreedy">Greedy</button><button class="btn" id="bBeam">Beam search (K = 2)</button></div>
+  <div class="tree" id="tree"></div>
+  <div class="big" id="bSay"></div>
+  <p class="muted" style="font-size:13px">Dans le projet : <b>6 pistes</b> (num_beams = 6), et on garde les <b>4 meilleures requêtes</b>, qu’on teste ensuite sur la base SQLite.</p>
+</section>
+</main>
+<footer>Text-to-SQL · T5-small · page pédagogique</footer>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const f = (v, d = 2) => { const r = Math.round(v * 10 ** d) / 10 ** d; return (Object.is(r, -0) ? 0 : r).toFixed(d).replace('.', ','); };
+const pct = v => Math.round(v * 100) + ' %';
+const softmax = a => { const m = Math.max(...a.filter(x => x > -Infinity)); const e = a.map(x => x === -Infinity ? 0 : Math.exp(x - m)); const s = e.reduce((p, c) => p + c, 0); return e.map(x => x / s); };
+const matVec = (x, W) => W[0].map((_, j) => x.reduce((s, xi, i) => s + xi * W[i][j], 0));
+const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+const cell = v => { const a = Math.min(1, Math.abs(v) / 3); return v >= 0 ? `background:rgba(108,92,231,${0.08 + a * 0.75});color:${a > .5 ? '#fff' : '#1f2433'}` : `background:rgba(229,80,57,${0.08 + a * 0.75});color:${a > .5 ? '#fff' : '#1f2433'}`; };
+const vecHTML = v => '<span class="vec">' + v.map(x => `<span style="${cell(x)}">${f(x, 1)}</span>`).join('') + '</span>';
+const bar = (name, p, cls = '') => `<div class="b"><span>${name}</span><div class="bg"><div class="fg ${cls}" style="width:${(p * 100).toFixed(1)}%"></div></div><span>${pct(p)}</span></div>`;
+
+const FEAT = ['quantité', 'groupe', 'calcul', 'regroupe'];
+const WORDS = ['what', 'average', 'salary', 'each', 'department'];
+const EMB = [[.25, .25, .25, .25], [0, 0, 1, 0], [1, 0, 0, 0], [0, 0, 0, 1], [0, 1, 0, 0]];
+const WQ = [[0, 0, 4, 0], [0, 0, 0, 4], [4, 0, 0, 0], [0, 4, 0, 0]];
+const I4 = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+const Q = EMB.map(x => matVec(x, WQ)), K = EMB.map(x => matVec(x, I4)), V = EMB.map(x => matVec(x, I4));
+const ATT = Q.map(q => softmax(K.map(k => dot(q, k) / 2)));
+const Z = ATT.map(p => V[0].map((_, j) => p.reduce((s, pi, i) => s + pi * V[i][j], 0)));
+const SAY = ['« what » ne cherche rien de précis : il regarde tous les mots pareil.', '« average » cherche une quantité : il regarde surtout « salary ». La moyenne de quoi ? Des salaires.', '« salary » cherche un calcul : il regarde surtout « average ».', '« each » cherche un groupe : il regarde surtout « department ». Pour chaque quoi ? Département.', '« department » cherche un regroupement : il regarde surtout « each ».'];
+let sel = 1;
+
+$('embTable').innerHTML = '<tr><th>token</th>' + FEAT.map(x => `<th>${x}</th>`).join('') + '</tr>' + WORDS.map((w, i) => `<tr><th>${w}</th>` + EMB[i].map(v => `<td style="${cell(v * 2)}">${f(v)}</td>`).join('') + '</tr>').join('');
+
+function drawSA() {
+  $('saToks').innerHTML = WORDS.map((w, i) => `<span class="tk ${i === sel ? 'sel' : ''}" data-i="${i}">${w}</span>`).join('');
+  const w = WORDS[sel];
+  $('saQKV').innerHTML = `<div class="row"><span class="nm">x (${w})</span>${vecHTML(EMB[sel])}</div>
+    <div class="row"><span class="nm">Q = x × WQ</span>${vecHTML(Q[sel])}<small class="muted">ce que « ${w} » cherche</small></div>
+    <div class="row"><span class="nm">K de chaque mot</span><small class="muted">(ici K = x et V = x : WK et WV simplifiées)</small></div>` +
+    WORDS.map((m, i) => `<div class="row"><span class="nm">${m}</span>${vecHTML(K[i])}</div>`).join('');
+  $('saScores').innerHTML = '<table class="m"><tr><th>mot</th><th>Q · K</th><th>÷ 2</th><th>softmax</th></tr>' +
+    WORDS.map((m, i) => { const s = dot(Q[sel], K[i]); return `<tr><th>${m}</th><td>${f(s, 1)}</td><td>${f(s / 2)}</td><td>${pct(ATT[sel][i])}</td></tr>`; }).join('') + '</table>';
+  $('saBars').innerHTML = WORDS.map((m, i) => bar(m, ATT[sel][i], ATT[sel][i] === Math.max(...ATT[sel]) && ATT[sel][i] > .3 ? '' : 'gr')).join('');
+  $('saOut').innerHTML = `<div class="row"><span class="nm">z (${w})</span>${vecHTML(Z[sel])}</div>`;
+  $('saHeat').style.gridTemplateColumns = `110px repeat(${WORDS.length},1fr)`;
+  $('saHeat').innerHTML = '<div class="h"></div>' + WORDS.map(m => `<div class="h">${m}</div>`).join('') +
+    WORDS.map((m, r) => `<div class="rl ${r === sel ? 'sel' : ''}" data-i="${r}">${m}</div>` + ATT[r].map(p => `<div style="background:rgba(108,92,231,${p * .95});color:${p > .5 ? '#fff' : '#1f2433'}">${pct(p)}</div>`).join('')).join('');
+  $('saSay').innerHTML = SAY[sel];
+  drawFF();
+}
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-i]');
+  if (t && (t.closest('#saToks') || t.closest('#saHeat'))) { sel = +t.dataset.i; drawSA(); }
+  const b = e.target.closest('[data-go]');
+  if (b) { document.querySelectorAll('.blk').forEach(x => x.classList.toggle('on', x === b)); $(b.dataset.go).scrollIntoView({ behavior: 'smooth' }); }
+});
+
+let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647) * 2 - 1; };
+const W1 = Array.from({ length: 4 }, () => Array.from({ length: 16 }, () => Math.round(rnd() * 10) / 10));
+const W2 = Array.from({ length: 16 }, () => Array.from({ length: 4 }, () => Math.round(rnd() * 5) / 10));
+let relu = false;
+function drawFF() {
+  $('ffWord').textContent = WORDS[sel];
+  const add = EMB[sel].map((v, i) => v + Z[sel][i]);
+  const rms = Math.sqrt(add.reduce((s, v) => s + v * v, 0) / 4) || 1;
+  const h = add.map(v => v / rms);
+  const pre = matVec(h, W1), act = pre.map(v => Math.max(0, v));
+  const used = relu ? act : pre, out = matVec(act, W2), fin = h.map((v, i) => v + out[i]);
+  const mx = Math.max(...pre.map(Math.abs)) || 1;
+  $('ffAdd').innerHTML = vecHTML(add); $('ffNorm').innerHTML = vecHTML(h);
+  $('neurPos').innerHTML = used.map(v => `<div style="height:${v > 0 ? v / mx * 100 : 0}%;background:var(--accent)" title="${f(v)}"></div>`).join('');
+  $('neurNeg').innerHTML = used.map(v => `<div style="height:${v < 0 ? -v / mx * 100 : 0}%;background:var(--red)" title="${f(v)}"></div>`).join('');
+  const z = pre.filter(v => v <= 0).length;
+  $('reluTxt').textContent = relu ? `  ${z} neurones sur 16 mis à 0 : ils n’ont rien trouvé d’utile.` : `  violet = positif, rouge = négatif`;
+  $('reluBtn').classList.toggle('on', relu);
+  $('ffOut').innerHTML = relu ? vecHTML(out) : '<small class="muted">applique d’abord le ReLU</small>';
+  $('ffFinal').innerHTML = relu ? vecHTML(fin) : '<small class="muted">…</small>';
+}
+$('reluBtn').onclick = () => { relu = !relu; drawFF(); };
+
+const DW = ['<pad>', 'SELECT', 'department', ',', 'AVG', '('];
+const DS = [[2, 0, 0, 0, 0, 0], [1, 2, 0, 0, 0, 0], [.5, 2.2, 1.5, 0, 0, 0], [0, 1, 2, 1, 0, 0], [0, 1.5, 1, .5, 1.5, 0], [0, .5, .5, 0, 3, 1]];
+const FUT = [1.5, 2, 1.8, 2.2, 2.5, 1];
+let mask = true, mSel = 4;
+function drawMask() {
+  const S = DS.map((r, i) => r.map((v, j) => j > i ? (mask ? -Infinity : FUT[j] + (j === i + 1 ? 2.5 : 0)) : v));
+  const P = S.map(softmax);
+  $('mHeat').style.gridTemplateColumns = `90px repeat(${DW.length},1fr)`;
+  $('mHeat').innerHTML = '<div class="h"></div>' + DW.map(m => `<div class="h">${m.replace('<', '&lt;').replace('>', '&gt;')}</div>`).join('') +
+    DW.map((m, r) => `<div class="rl ${r === mSel ? 'sel' : ''}" data-m="${r}">${m.replace('<', '&lt;').replace('>', '&gt;')}</div>` + P[r].map((p, c) => c > r && mask ? '<div class="mask">−∞</div>' : `<div style="background:rgba(108,92,231,${p * .95});color:${p > .5 ? '#fff' : '#1f2433'}">${pct(p)}</div>`).join('')).join('');
+  const w = DW[mSel].replace('<', '&lt;').replace('>', '&gt;');
+  $('mTitle').innerHTML = `Ce que regarde « ${w} »`;
+  $('mBars').innerHTML = DW.map((m, j) => bar(m.replace('<', '&lt;').replace('>', '&gt;'), P[mSel][j], j > mSel ? 'o' : '')).join('');
+  const cheat = mSel < DW.length - 1 ? P[mSel].slice(mSel + 1).reduce((a, b) => a + b, 0) : 0;
+  $('mSay').innerHTML = mask ? `Avec le masque, « ${w} » ne voit que les tokens d’avant : 0 % sur la suite. Il doit vraiment deviner le token suivant.`
+    : (mSel < DW.length - 1 ? `Sans masque, « ${w} » met <b>${pct(cheat)}</b> de son attention sur la suite (en orange). Pendant l’entraînement, il recopierait la réponse au lieu d’apprendre.` : 'Le dernier token n’a pas de suite : le masque ne change rien pour lui. Choisis une autre ligne.');
+  $('maskOn').classList.toggle('on', mask); $('maskOff').classList.toggle('on', !mask);
+}
+$('maskOn').onclick = () => { mask = true; drawMask(); };
+$('maskOff').onclick = () => { mask = false; drawMask(); };
+$('mHeat').addEventListener('click', e => { const t = e.target.closest('[data-m]'); if (t) { mSel = +t.dataset.m; drawMask(); } });
+
+const IN = ['employees', 'name', 'department', 'salary', 'what', 'average', 'salary', 'each', 'department'];
+const INC = ['enc', 'enc', 'enc', 'enc', '', '', '', '', ''];
+const OUT = ['SELECT', 'department', 'AVG', 'salary', 'FROM', 'employees', 'GROUP BY', 'department'];
+const CW = [[0, 0, 0, 0, 3, 1, 0, 0, 0], [0, 0, 2.5, 0, 0, 0, 0, 1, 2], [0, 0, 0, 0, 0, 3.5, 0, 0, 0], [0, 0, 0, 2.5, 0, 1, 2.5, 0, 0], [2, 0, 0, 0, 1, 0, 0, 0, 0], [3.5, 0, 0, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 3.2, 1], [0, 0, 2.5, 0, 0, 0, 0, 1, 2]];
+const CSAY = ['Pour commencer, il regarde surtout « what » : c’est une question, donc une requête SELECT.', 'Il regarde « department » dans la table et « each department » dans la question.', 'Il regarde « average » : la moyenne s’écrit AVG.', 'Il regarde « salary » dans la table et dans la question : c’est la colonne à mettre dans AVG.', 'Il regarde le nom de la table pour savoir d’où lire les données.', 'Il recopie le nom exact de la table : employees.', 'Il regarde « each » : « pour chaque » se traduit par GROUP BY.', 'Il regarde encore « department » : on regroupe par département.'];
+let cSel = 3;
+function drawCross() {
+  const p = softmax(CW[cSel]), mx = Math.max(...p);
+  $('cOut').innerHTML = OUT.map((w, i) => `<span class="tk dec ${i === cSel ? 'sel' : ''}" data-c="${i}">${w}</span>`).join('');
+  $('cIn').innerHTML = IN.map((w, i) => `<span class="tk ${INC[i]}" style="background:rgba(108,92,231,${p[i] / mx * .9 + .05});color:${p[i] / mx > .55 ? '#fff' : '#1f2433'}" title="${pct(p[i])}">${w} <small>${pct(p[i])}</small></span>`).join('');
+  $('cSay').innerHTML = `Pour écrire <code>${OUT[cSel]}</code> : ${CSAY[cSel]}<br><small class="muted">Vert = table (schéma), sans couleur = question.</small>`;
+}
+$('cOut').addEventListener('click', e => { const t = e.target.closest('[data-c]'); if (t) { cSel = +t.dataset.c; drawCross(); } });
+
+const CAND = ['salary', 'id', 'name', 'department', '*', 'employees'];
+const LOG = [5, 3.4, 2.4, 2, 1.6, .8];
+function drawProb() {
+  const T = +$('temp').value; $('tempV').textContent = f(T, 1);
+  const p = softmax(LOG.map(l => l / T));
+  $('pBars').innerHTML = CAND.map((c, i) => bar(c, p[i], i === 0 ? 'g' : 'gr')).join('') +
+    `<p class="muted" style="font-size:13px">${T < .8 ? 'Température basse : presque toute la probabilité va sur « salary ».' : T > 1.3 ? 'Température haute : la distribution s’aplatit, d’autres tokens ont plus de chances (plus créatif, moins fiable).' : 'Température 1 : les probabilités apprises par le modèle.'} En SQL, on veut une réponse fiable, donc on prend les plus probables.</p>`;
+}
+$('temp').oninput = drawProb;
+
+const PATHS = [['Le', 'chat (0,6)', 'mange (0,2)', 0.12], ['Le', 'chat (0,6)', 'dort (0,15)', 0.09], ['Le', 'chien (0,4)', 'aboie (0,9)', 0.36], ['Le', 'chien (0,4)', 'court (0,05)', 0.02]];
+let beam = false;
+function drawBeam() {
+  $('tree').innerHTML = PATHS.map((p, i) => { const cls = beam ? (i === 2 ? 'best' : 'keep') : (i === 0 ? 'best' : i === 1 ? 'keep' : 'drop'); return `<div class="path ${cls}"><span>${p[0]}</span><span>${p[1]}</span><span>${p[2]}</span><span>P = ${f(p[3])}</span></div>`; }).join('');
+  $('bSay').innerHTML = beam ? 'Le beam search garde <b>2 pistes</b> : « chat » et « chien ». Il les continue toutes les deux et trouve « Le chien aboie » : <b>0,36</b>, trois fois plus probable.'
+    : 'Le greedy prend toujours le mot le plus probable tout de suite : « chat » (0,6), puis « mange ». Résultat : <b>0,12</b>. La branche « chien » est abandonnée trop tôt.';
+  $('bGreedy').classList.toggle('on', !beam); $('bBeam').classList.toggle('on', beam);
+}
+$('bGreedy').onclick = () => { beam = false; drawBeam(); };
+$('bBeam').onclick = () => { beam = true; drawBeam(); };
+
+drawSA(); drawMask(); drawCross(); drawProb(); drawBeam();
+}
+</script>
+</body>
+</html>
